@@ -1,0 +1,596 @@
+zabbix_export:
+  version: '7.0'
+  media_types:
+    - name: 'Teams – Custom Workflow v2'
+      type: WEBHOOK
+      parameters:
+        - name: event_age
+          value: '{EVENT.AGE}'
+        - name: event_date
+          value: '{EVENT.DATE}'
+        - name: event_id
+          value: '{EVENT.ID}'
+        - name: event_name
+          value: '{EVENT.NAME}'
+        - name: event_nseverity
+          value: '{EVENT.NSEVERITY}'
+        - name: event_recovery_date
+          value: '{EVENT.RECOVERY.DATE}'
+        - name: event_recovery_time
+          value: '{EVENT.RECOVERY.TIME}'
+        - name: event_severity
+          value: '{EVENT.SEVERITY}'
+        - name: event_tags
+          value: '{EVENT.TAGS}'
+        - name: event_time
+          value: '{EVENT.TIME}'
+        - name: event_update_action
+          value: '{EVENT.UPDATE.ACTION}'
+        - name: event_update_message
+          value: '{EVENT.UPDATE.MESSAGE}'
+        - name: event_update_status
+          value: '{EVENT.UPDATE.STATUS}'
+        - name: event_value
+          value: '{EVENT.VALUE}'
+        - name: host_group
+          value: '{TRIGGER.HOSTGROUP.NAME}'
+        - name: host_id
+          value: '{HOST.ID}'
+        - name: host_ip
+          value: '{HOST.IP}'
+        - name: host_name
+          value: '{HOST.NAME}'
+        - name: http_proxy
+          value: ''
+        - name: item_id
+          value: '{ITEM.ID}'
+        - name: item_key
+          value: '{ITEM.KEY}'
+        - name: item_lastvalue
+          value: '{ITEM.LASTVALUE}'
+        - name: item_name
+          value: '{ITEM.NAME}'
+        - name: mentions
+          value: '{$TEAMS_MENTION}'
+        - name: mentions_average
+          value: '{$TEAMS_MENTION_AVERAGE}'
+        - name: mentions_disaster
+          value: '{$TEAMS_MENTION_DISASTER}'
+        - name: mentions_high
+          value: '{$TEAMS_MENTION_HIGH}'
+        - name: mentions_information
+          value: '{$TEAMS_MENTION_INFO}'
+        - name: mentions_tag
+          value: '{EVENT.TAGS.teams_mention}'
+        - name: mentions_warning
+          value: '{$TEAMS_MENTION_WARNING}'
+        - name: project_tag
+          value: '{EVENT.TAGS.projeto}'
+        - name: teams_endpoint
+          value: '{ALERT.SENDTO}'
+        - name: trigger_description
+          value: '{TRIGGER.DESCRIPTION}'
+        - name: trigger_id
+          value: '{TRIGGER.ID}'
+        - name: update_user
+          value: '{USER.FULLNAME}'
+        - name: zabbix_url
+          value: '{$ZABBIX.URL}'
+      script: |
+        try {
+            var params = JSON.parse(value);
+        
+            // Verifica se a URL do Teams Workflow foi definida (vem do campo "Send to" do usuário)
+            if (!params.teams_endpoint || params.teams_endpoint.indexOf('http') !== 0) {
+                throw 'URL do Webhook inválida ou ausente. Configure no campo "Send to" da mídia do usuário.';
+            }
+        
+            var req = new HttpRequest();
+        
+            // Configuração de Proxy Corporativo
+            if (params.http_proxy && params.http_proxy.trim() !== '') {
+                req.setProxy(params.http_proxy);
+            }
+        
+            // --- LÓGICA DE DETECÇÃO DE STATUS ---
+            var isProblem = params.event_value == '1' && params.event_update_status == '0';
+            var isResolved = params.event_value == '0' && params.event_update_status == '0';
+            var isUpdate = params.event_update_status == '1';
+        
+            var statusTitle = 'Problema';
+            var statusColor = 'Attention';
+            var containerStyle = 'attention';
+        
+            if (isResolved) {
+                statusTitle = 'Resolvido';
+                statusColor = 'Good';
+                containerStyle = 'good';
+            } else if (isUpdate) {
+                statusTitle = 'Atualiza\u00E7\u00E3o';
+                statusColor = 'Accent';
+                containerStyle = 'accent';
+            } else if (isProblem) {
+                // ================================================================
+                // COR DINÂMICA POR SEVERIDADE (espelha as cores nativas do Zabbix)
+                // ================================================================
+                // Zabbix nseverity: 0=Not classified, 1=Information, 2=Warning,
+                //                   3=Average, 4=High, 5=Disaster
+                //
+                // Mapeamento para Adaptive Card:
+                //   Disaster  (5) #E45959 → Attention (vermelho)  / attention
+                //   High      (4) #E97659 → Attention (vermelho)  / attention
+                //   Average   (3) #FFA059 → Warning   (laranja)   / warning
+                //   Warning   (2) #FFC859 → Warning   (amarelo)   / warning
+                //   Info      (1) #7499FF → Accent    (azul)      / accent
+                //   N/Class.  (0) #97AAB3 → Default   (cinza)     / default
+                // ================================================================
+                var nsev = String(params.event_nseverity || '');
+        
+                switch (nsev) {
+                    case '5': // Disaster
+                        statusColor = 'Attention';
+                        containerStyle = 'attention';
+                        break;
+                    case '4': // High
+                        statusColor = 'Attention';
+                        containerStyle = 'attention';
+                        break;
+                    case '3': // Average
+                        statusColor = 'Warning';
+                        containerStyle = 'warning';
+                        break;
+                    case '2': // Warning
+                        statusColor = 'Warning';
+                        containerStyle = 'warning';
+                        break;
+                    case '1': // Information
+                        statusColor = 'Accent';
+                        containerStyle = 'accent';
+                        break;
+                    case '0': // Not classified
+                        statusColor = 'Default';
+                        containerStyle = 'default';
+                        break;
+                    default:  // Fallback seguro
+                        statusColor = 'Attention';
+                        containerStyle = 'attention';
+                        break;
+                }
+            }
+        
+            // --- ÍCONE POR SEVERIDADE ---
+            var sevIcon = '\u26AA';
+            var sevLower = (params.event_severity || '').toLowerCase();
+            if (sevLower.indexOf('disaster') !== -1 || sevLower.indexOf('desastre') !== -1) sevIcon = '\uD83D\uDD25';
+            else if (sevLower.indexOf('high') !== -1 || sevLower.indexOf('alta') !== -1) sevIcon = '\uD83D\uDD34';
+            else if (sevLower.indexOf('average') !== -1 || sevLower.indexOf('m\u00E9d') !== -1 || sevLower.indexOf('med') !== -1) sevIcon = '\uD83D\uDFE0';
+            else if (sevLower.indexOf('warning') !== -1 || sevLower.indexOf('aviso') !== -1) sevIcon = '\uD83D\uDFE1';
+            else if (sevLower.indexOf('information') !== -1 || sevLower.indexOf('info') !== -1) sevIcon = '\uD83D\uDD35';
+        
+            var factSets = [];
+        
+            function addFactSet(facts, useSeparator) {
+                var validFacts = [];
+                for (var i = 0; i < facts.length; i++) {
+                    if (facts[i].value && facts[i].value.trim() !== '' && facts[i].value.indexOf('{') !== 0) {
+                        validFacts.push(facts[i]);
+                    }
+                }
+                if (validFacts.length > 0) {
+                    var block = {
+                        'type': 'FactSet',
+                        'spacing': useSeparator ? 'Medium' : 'None',
+                        'facts': validFacts
+                    };
+                    if (useSeparator) block.separator = true;
+                    factSets.push(block);
+                }
+            }
+        
+            // --- RESOLUÇÃO DO NOME DO PROJETO (via tag "projeto" na trigger) ---
+            var projectName = params.project_tag || '';
+            var hasProject = (projectName !== '' && projectName.indexOf('{') !== 0);
+        
+            // 1. Facts: SERVIDOR
+            addFactSet([
+                { title: '\uD83D\uDDA5\uFE0F Host', value: params.host_name },
+                { title: '\uD83C\uDF10 IP', value: params.host_ip },
+                { title: '\uD83D\uDCC1 Grupo', value: params.host_group }
+            ], hasProject);
+        
+            // 2. Facts: EVENTO
+            var eventFacts = [
+                { title: '\u26A0\uFE0F Alarme', value: params.event_name },
+                { title: sevIcon + ' Severidade', value: params.event_severity },
+                { title: '\uD83D\uDCC5 In\u00EDcio', value: params.event_date + ' ' + params.event_time }
+            ];
+            if (isResolved) {
+                eventFacts.push({ title: '\u23F1\uFE0F Dura\u00E7\u00E3o', value: params.event_age });
+                eventFacts.push({ title: '\u2705 Recupera\u00E7\u00E3o', value: params.event_recovery_date + ' ' + params.event_recovery_time });
+            }
+            addFactSet(eventFacts, true);
+        
+            // 3. Facts: MÉTRICA
+            addFactSet([
+                { title: '\u26A1 \u00DAltimo Valor', value: params.item_lastvalue },
+                { title: '\uD83D\uDD11 Chave', value: params.item_key }
+            ], true);
+        
+            // 4. Facts: UPDATE (Acknowledge)
+            if (isUpdate) {
+                addFactSet([
+                    { title: '\uD83D\uDC64 Usu\u00E1rio', value: params.update_user },
+                    { title: '\uD83D\uDCAC Mensagem', value: params.event_update_message }
+                ], true);
+            }
+        
+            // 5. Facts: TAGS
+            var tagsRaw = params.event_tags || '';
+            if (tagsRaw !== '' && tagsRaw.indexOf('{') !== 0) {
+                addFactSet([
+                    { title: '\uD83C\uDFF7\uFE0F Tags', value: tagsRaw.replace(/,/g, ', ') }
+                ], true);
+            }
+        
+            // ================================================================
+            // --- SISTEMA DE MENÇÕES (@mention) DO TEAMS ---
+            // ================================================================
+        
+            function isMacroOrEmpty(val) {
+                if (!val || val.trim() === '') return true;
+                if (val.indexOf('{$') === 0) return true;
+                if (val.indexOf('{EVENT') === 0) return true;
+                return false;
+            }
+        
+            function resolveMentions() {
+                if (!isMacroOrEmpty(params.mentions_tag)) return params.mentions_tag;
+                var sevMap = {
+                    '5': params.mentions_disaster,
+                    '4': params.mentions_high,
+                    '3': params.mentions_average,
+                    '2': params.mentions_warning,
+                    '1': params.mentions_information
+                };
+                var nsev = params.event_nseverity || '';
+                if (sevMap[nsev] && !isMacroOrEmpty(sevMap[nsev])) return sevMap[nsev];
+                if (!isMacroOrEmpty(params.mentions)) return params.mentions;
+                return '';
+            }
+        
+            function parseMentions(raw) {
+                var entities = [];
+                var displayNames = [];
+                if (!raw || raw.trim() === '') return { entities: entities, names: displayNames };
+        
+                var list = raw.split(',');
+                for (var i = 0; i < list.length; i++) {
+                    var entry = list[i].trim();
+                    if (!entry) continue;
+        
+                    var name = '';
+                    var email = '';
+        
+                    // "Nome Sobrenome <email@empresa.com>"
+                    var matchObj = entry.match(/^(.+)\s+<([^>]+@[^>]+)>$/);
+                    if (matchObj) {
+                        name = matchObj[1].trim();
+                        email = matchObj[2].trim();
+                    }
+                    // "email@empresa.com"
+                    else if (/^[^@]+@[^@]+\.[^@]+$/.test(entry)) {
+                        email = entry.trim();
+                        name = email.split('@')[0].replace(/[\._]/g, ' ');
+                        name = name.replace(/\b\w/g, function (l) { return l.toUpperCase(); });
+                    }
+        
+                    if (email !== '') {
+                        entities.push({
+                            'type': 'mention',
+                            'text': '<at>' + name + '</at>',
+                            'mentioned': { 'id': email, 'name': name }
+                        });
+                        // Cada nome formatado individualmente: ícone + menção
+                        displayNames.push('\uD83D\uDC64 <at>' + name + '</at>');
+                    }
+                }
+                return { entities: entities, names: displayNames };
+            }
+        
+            var mentionsRaw = resolveMentions();
+            var mentionData = parseMentions(mentionsRaw);
+            var msteamsEntities = mentionData.entities;
+            var hasMentions = mentionData.names.length > 0;
+        
+            // --- MONTAGEM DO CORPO DO CARD ---
+            var body = [];
+        
+            // 1. BANNER DE STATUS
+            body.push({
+                'type': 'Container',
+                'style': containerStyle,
+                'spacing': 'Small',
+                'padding': 'Default',
+                'items': [
+                    {
+                        'type': 'TextBlock',
+                        'text': statusTitle,
+                        'weight': 'Bolder',
+                        'size': 'Medium',
+                        'wrap': true,
+                        'color': statusColor,
+                        'horizontalAlignment': 'Center',
+                        'spacing': 'Small'
+                    }
+                ]
+            });
+        
+            // 2. BANNER DE PROJETO (destaque visual)
+            if (hasProject) {
+                body.push({
+                    'type': 'Container',
+                    'style': 'emphasis',
+                    'spacing': 'Small',
+                    'padding': 'Small',
+                    'items': [
+                        {
+                            'type': 'ColumnSet',
+                            'columns': [
+                                {
+                                    'type': 'Column',
+                                    'width': 'auto',
+                                    'items': [
+                                        {
+                                            'type': 'TextBlock',
+                                            'text': '\uD83D\uDCC2',
+                                            'size': 'Medium',
+                                            'spacing': 'None'
+                                        }
+                                    ],
+                                    'verticalContentAlignment': 'Center'
+                                },
+                                {
+                                    'type': 'Column',
+                                    'width': 'stretch',
+                                    'items': [
+                                        {
+                                            'type': 'TextBlock',
+                                            'text': 'Projeto: **' + projectName + '**',
+                                            'wrap': true,
+                                            'size': 'Medium',
+                                            'weight': 'Default',
+                                            'spacing': 'None'
+                                        }
+                                    ],
+                                    'verticalContentAlignment': 'Center'
+                                }
+                            ]
+                        }
+                    ]
+                });
+            }
+        
+            // 3. FACTSETS (dados do evento)
+            for (var i = 0; i < factSets.length; i++) {
+                body.push(factSets[i]);
+            }
+        
+            // 4. DESCRIÇÃO DA TRIGGER
+            var desc = params.trigger_description || '';
+            if (desc !== '' && desc.indexOf('{') !== 0) {
+                body.push({
+                    'type': 'TextBlock',
+                    'text': '\uD83D\uDCDD **Descri\u00E7\u00E3o**',
+                    'wrap': true,
+                    'size': 'Small',
+                    'weight': 'Bolder',
+                    'spacing': 'Medium',
+                    'separator': true
+                });
+                body.push({
+                    'type': 'TextBlock',
+                    'text': desc,
+                    'wrap': true,
+                    'size': 'Small',
+                    'spacing': 'Small',
+                    'isSubtle': true
+                });
+                body.push({
+                    'type': 'TextBlock',
+                    'text': ' ',
+                    'size': 'Small',
+                    'spacing': 'None',
+                    'separator': true
+                });
+            }
+        
+            // 5. BOTÕES DE AÇÃO (ActionSet)
+            var actions = [];
+            var zurl = (params.zabbix_url || '').replace(/\/+$/, '');
+        
+            if (zurl !== '' && zurl.indexOf('http') === 0) {
+                if (params.trigger_id && params.event_id && params.trigger_id.indexOf('{') !== 0) {
+                    actions.push({
+                        'type': 'Action.OpenUrl',
+                        'title': '\uD83D\uDCCC Abrir Evento',
+                        'url': zurl + '/tr_events.php?triggerid=' + params.trigger_id + '&eventid=' + params.event_id,
+                        'style': 'positive'
+                    });
+                }
+                if (params.host_id && params.host_id.indexOf('{') !== 0) {
+                    actions.push({
+                        'type': 'Action.OpenUrl',
+                        'title': '\uD83D\uDCCA \u00DAltimos Dados',
+                        'url': zurl + '/zabbix.php?action=latest.view&hostids[]=' + params.host_id + '&filter_set=1'
+                    });
+                }
+                if (params.item_id && params.item_id.indexOf('{') !== 0) {
+                    actions.push({
+                        'type': 'Action.OpenUrl',
+                        'title': '\uD83D\uDCC8 Ver Gr\u00E1fico',
+                        'url': zurl + '/history.php?action=showgraph&itemids[]=' + params.item_id
+                    });
+                }
+            }
+        
+            if (actions.length === 0 && zurl !== '' && zurl.indexOf('http') === 0) {
+                actions.push({
+                    'type': 'Action.OpenUrl',
+                    'title': '\uD83D\uDD17 Abrir Zabbix',
+                    'url': zurl,
+                    'style': 'positive'
+                });
+            }
+        
+            if (actions.length > 0) {
+                body.push({ 'type': 'ActionSet', 'spacing': 'Small', 'actions': actions });
+            }
+        
+            // 6. BLOCO DE MENÇÕES (posicionado acima do rodapé)
+            //    Formato: 👥 Responsáveis: 👤 @Ana • 👤 @Carlos • 👤 @Marina
+            if (hasMentions) {
+                var mentionLine = '\uD83D\uDC65 **Respons\u00E1veis:** ' + mentionData.names.join(' \u2022 ');
+        
+                body.push({
+                    'type': 'Container',
+                    'style': 'emphasis',
+                    'spacing': 'Small',
+                    'padding': 'Small',
+                    'separator': true,
+                    'items': [
+                        {
+                            'type': 'TextBlock',
+                            'text': mentionLine,
+                            'wrap': true,
+                            'size': 'Small',
+                            'weight': 'Default',
+                            'spacing': 'None'
+                        }
+                    ]
+                });
+            }
+        
+            // 7. RODAPÉ
+            body.push({
+                'type': 'TextBlock',
+                'text': 'Zabbix Observability',
+                'size': 'Small',
+                'color': 'Light',
+                'horizontalAlignment': 'Center',
+                'spacing': 'Small',
+                'separator': true,
+                'isSubtle': true
+            });
+        
+            // --- PAYLOAD FINAL ---
+            var msteamsObj = {};
+            if (msteamsEntities.length > 0) {
+                msteamsObj.entities = msteamsEntities;
+            }
+        
+            var payload = {
+                'type': 'message',
+                'attachments': [{
+                    'contentType': 'application/vnd.microsoft.card.adaptive',
+                    'contentUrl': null,
+                    'content': {
+                        '$schema': 'http://adaptivecards.io/schemas/adaptive-card.json',
+                        'type': 'AdaptiveCard',
+                        'version': '1.4',
+                        'padding': 'Small',
+                        'msteams': msteamsObj,
+                        'body': body
+                    }
+                }]
+            };
+        
+            req.addHeader('Content-Type: application/json');
+        
+            Zabbix.log(4, '[ Teams Workflow Webhook ] Payload: ' + JSON.stringify(payload));
+        
+            var response = req.post(params.teams_endpoint, JSON.stringify(payload));
+        
+            Zabbix.log(4, '[ Teams Workflow Webhook ] HTTP ' + req.getStatus() + ' | ' + response);
+        
+            if (req.getStatus() !== 200 && req.getStatus() !== 202) {
+                throw 'HTTP ' + req.getStatus() + ': ' + response;
+            }
+        
+            return 'OK';
+        
+        } catch (error) {
+            Zabbix.log(3, '[ Teams Workflow Webhook ] ERRO: ' + error);
+            throw 'Falha no Teams Workflow Webhook: ' + error;
+        }
+      process_tags: 'YES'
+      description: |
+        Webhook de integração Zabbix → Microsoft Teams via Workflows (Power Automate).
+        
+        Envia alertas de Problema, Recuperação e Atualização (Acknowledge) como Adaptive Cards formatados diretamente no canal do Teams, com identificação visual por severidade, dados do host, métricas, descrição da trigger, botões de ação rápida para o Zabbix e suporte a @menções por severidade ou tag.
+        
+        Requisitos:
+          - Microsoft Teams com conector Workflows (Power Automate) configurado
+          - URL do Workflow informada no campo "Send to" do usuário
+        
+        Recursos:
+          - Adaptive Cards v1.4 com cores por status (Problema/Resolvido/Atualização)
+          - Ícones por severidade (Disaster, High, Average, Warning, Information)
+          - Identificação de projeto via tag da trigger
+          - @Menções automáticas: por tag, por severidade ou fallback global
+          - Botões diretos: Abrir Evento, Últimos Dados, Ver Gráfico
+          - Suporte a proxy corporativo opcional (parâmetro http_proxy, vazio por padrão)
+        
+        Autor: Tiago Silva Leite
+        GitHub: https://github.com/tsleite
+        Email: tsleite26@proton.me
+      message_templates:
+        - event_source: TRIGGERS
+          operation_mode: PROBLEM
+          subject: 'Problema: {EVENT.NAME}'
+          message: |
+            Problema iniciado às {EVENT.TIME} em {EVENT.DATE}
+            Nome: {EVENT.NAME}
+            Host: {HOST.NAME}
+            Severidade: {EVENT.SEVERITY}
+            Dados operacionais: {EVENT.OPDATA}
+            ID do evento: {EVENT.ID}
+            {TRIGGER.URL}
+        - event_source: TRIGGERS
+          operation_mode: RECOVERY
+          subject: 'Resolvido em {EVENT.DURATION}: {EVENT.NAME}'
+          message: |
+            Problema resolvido às {EVENT.RECOVERY.TIME} em {EVENT.RECOVERY.DATE}
+            Nome: {EVENT.NAME}
+            Duração: {EVENT.DURATION}
+            Host: {HOST.NAME}
+            Severidade: {EVENT.SEVERITY}
+            ID do evento: {EVENT.ID}
+            {TRIGGER.URL}
+        - event_source: TRIGGERS
+          operation_mode: UPDATE
+          subject: 'Atualizado ({EVENT.AGE}): {EVENT.NAME}'
+          message: |
+            {USER.FULLNAME} {EVENT.UPDATE.ACTION} problema às {EVENT.UPDATE.DATE} {EVENT.UPDATE.TIME}.
+            {EVENT.UPDATE.MESSAGE}
+            
+            Status atual: {EVENT.STATUS}, idade: {EVENT.AGE}, reconhecido: {EVENT.ACK.STATUS}.
+        - event_source: DISCOVERY
+          operation_mode: PROBLEM
+          subject: 'Discovery: {DISCOVERY.DEVICE.STATUS} {DISCOVERY.DEVICE.IPADDRESS}'
+          message: |
+            Regra de discovery: {DISCOVERY.RULE.NAME}
+            IP do dispositivo: {DISCOVERY.DEVICE.IPADDRESS}
+            DNS do dispositivo: {DISCOVERY.DEVICE.DNS}
+            Status: {DISCOVERY.DEVICE.STATUS}
+            Uptime: {DISCOVERY.DEVICE.UPTIME}
+            Serviço: {DISCOVERY.SERVICE.NAME}
+            Porta: {DISCOVERY.SERVICE.PORT}
+            Status do serviço: {DISCOVERY.SERVICE.STATUS}
+            Uptime do serviço: {DISCOVERY.SERVICE.UPTIME}
+        - event_source: AUTOREGISTRATION
+          operation_mode: PROBLEM
+          subject: 'Autoregistration: {HOST.HOST}'
+          message: |
+            Nome do host: {HOST.HOST}
+            IP do host: {HOST.IP}
+            Porta do agente: {HOST.PORT}
