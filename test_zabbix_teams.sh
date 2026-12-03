@@ -1,7 +1,7 @@
 #!/bin/bash
 ################################################################################
 # Autor........: Tiago Silva Leite
-# Contato......: tsl26@pm.me
+# Contato......: tsleite26@proton.me
 # Data criação.: 2025-02-17
 # Versão.......: 2.0
 # Testado em...: Zabbix 7 LTS
