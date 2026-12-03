@@ -506,7 +506,7 @@ Relatos de compatibilidade com outras versões do Zabbix ou variações de tenan
 ## 👤 Autor
 
 **Tiago Silva Leite**
-- Email: [tsl26@pm.me](mailto:tsl26@pm.me)
+- Email: [tsleite26@proton.me](mailto:tsleite26@proton.me)
 - GitHub: [github.com/tsleite](https://github.com/tsleite)
 
 Versão atual: **7.0** — Criado em: 2025-02-17 — Testado em: **Zabbix 7 LTS**
