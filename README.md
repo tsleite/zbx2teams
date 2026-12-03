@@ -25,6 +25,8 @@
 
 ## 🆕 v2 — Webhook nativo do Zabbix (sem script)
 
+<p align="center"><img src="assets/alert-flow.gif" alt="Animação: pico de CPU no Zabbix, o alerta chega no Teams e no Telegram, é atualizado e resolvido (dados fictícios)" width="100%"></p>
+
 A v2 troca o script bash por um **Media Type do tipo Webhook**, escrito em JavaScript e executado pelo próprio Zabbix Server. Não há arquivo para copiar em `alertscripts`, permissão de execução nem dependência de `curl`: é importar um YAML e usar.
 
 <p align="center">
