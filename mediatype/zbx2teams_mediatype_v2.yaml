@@ -166,7 +166,17 @@ zabbix_export:
             else if (sevLower.indexOf('average') !== -1 || sevLower.indexOf('m\u00E9d') !== -1 || sevLower.indexOf('med') !== -1) sevIcon = '\uD83D\uDFE0';
             else if (sevLower.indexOf('warning') !== -1 || sevLower.indexOf('aviso') !== -1) sevIcon = '\uD83D\uDFE1';
             else if (sevLower.indexOf('information') !== -1 || sevLower.indexOf('info') !== -1) sevIcon = '\uD83D\uDD35';
+            // Prioridade ao código numérico da severidade: não depende do idioma
+            // nem de nomes customizados (ex.: "Atenção", "Não classificada").
+            var nsevIcons = { '5': '\uD83D\uDD25', '4': '\uD83D\uDD34', '3': '\uD83D\uDFE0', '2': '\uD83D\uDFE1', '1': '\uD83D\uDD35', '0': '\u26AA' };
+            if (nsevIcons[String(params.event_nseverity || '')]) sevIcon = nsevIcons[String(params.event_nseverity)];
         
+            // Data do Zabbix (2026.12.02) no formato brasileiro (02/12/2026)
+            function fmtDate(d) {
+                if (!d || d.indexOf('{') === 0) return d;
+                return /^\d{4}\.\d{2}\.\d{2}$/.test(d) ? d.split('.').reverse().join('/') : d;
+            }
+
             var factSets = [];
         
             function addFactSet(facts, useSeparator) {
@@ -202,11 +212,11 @@ zabbix_export:
             var eventFacts = [
                 { title: '\u26A0\uFE0F Alarme', value: params.event_name },
                 { title: sevIcon + ' Severidade', value: params.event_severity },
-                { title: '\uD83D\uDCC5 In\u00EDcio', value: params.event_date + ' ' + params.event_time }
+                { title: '\uD83D\uDCC5 In\u00EDcio', value: fmtDate(params.event_date) + ' ' + params.event_time }
             ];
             if (isResolved) {
                 eventFacts.push({ title: '\u23F1\uFE0F Dura\u00E7\u00E3o', value: params.event_age });
-                eventFacts.push({ title: '\u2705 Recupera\u00E7\u00E3o', value: params.event_recovery_date + ' ' + params.event_recovery_time });
+                eventFacts.push({ title: '\u2705 Recupera\u00E7\u00E3o', value: fmtDate(params.event_recovery_date) + ' ' + params.event_recovery_time });
             }
             addFactSet(eventFacts, true);
         
