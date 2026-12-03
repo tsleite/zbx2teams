@@ -11,6 +11,7 @@
 [![Bash](https://img.shields.io/badge/Shell-Bash%204%2B-blue.svg)](https://www.gnu.org/software/bash/)
 [![Teams](https://img.shields.io/badge/Microsoft-Teams-6264a7.svg)](https://www.microsoft.com/teams)
 [![Adaptive Cards](https://img.shields.io/badge/Adaptive%20Cards-v1.5-0078D4.svg)](https://adaptivecards.io)
+[![v2](https://img.shields.io/badge/v2-Webhook%20nativo%20(sem%20script)-E45959.svg)](#-v2--webhook-nativo-do-zabbix-sem-script)
 
 <br>
 
@@ -22,8 +23,57 @@
 
 ---
 
+## 🆕 v2 — Webhook nativo do Zabbix (sem script)
+
+A v2 troca o script bash por um **Media Type do tipo Webhook**, escrito em JavaScript e executado pelo próprio Zabbix Server. Não há arquivo para copiar em `alertscripts`, permissão de execução nem dependência de `curl`: é importar um YAML e usar.
+
+<p align="center">
+  <img src="assets/teams-v2-preview.svg" alt="Cards do zbx2teams v2: problema, atualização e resolução (dados fictícios)" width="100%">
+  <br><sub>Prévia gerada a partir da saída real do webhook, com dados fictícios.</sub>
+</p>
+
+<p align="center"><a href="https://github.com/tsleite/zbx2teams/raw/main/mediatype/zbx2teams_mediatype_v2.yaml"><b>⬇ Baixar o webhook (zbx2teams_mediatype_v2.yaml)</b></a></p>
+
+### O que o card entrega
+
+- **Cor por severidade** espelhando o Zabbix: Disaster e High em vermelho, Average e Warning em laranja/amarelo, Information em azul
+- **Três estados**: Problema, Atualização (acknowledge, com usuário e mensagem) e Resolvido (com duração e horário de recuperação)
+- **Contexto completo**: host, IP, grupo, alarme, severidade, início, último valor, chave do item, tags e descrição da trigger
+- **Banner de projeto** a partir da tag `projeto` da trigger
+- **Botões diretos** para o Zabbix: Abrir Evento, Últimos Dados e Ver Gráfico
+- **@menções** de várias pessoas, por tag do evento, por severidade ou global
+- **Proxy corporativo** opcional
+
+### Instalação em 3 passos
+
+1. **Importe**: *Alerts → Media types → Import* e selecione `zbx2teams_mediatype_v2.yaml`.
+2. **Conecte o Teams**: crie o Workflow do canal (passo a passo em [Configurar Webhook via Workflows no Teams](#-configurar-webhook-via-workflows-no-teams)) e cole a URL no campo **Send to** da mídia do usuário.
+3. **Acione**: em uma Trigger Action, envie para o media type *Teams – Custom Workflow v2* nas operações de problema, recuperação e atualização.
+
+### Macros e tags (opcionais)
+
+| Macro ou tag | Para que serve |
+|---|---|
+| `{$ZABBIX.URL}` | URL do frontend; habilita os botões do card |
+| `{$TEAMS_MENTION}` | Menção padrão (fallback) |
+| `{$TEAMS_MENTION_DISASTER}`, `_HIGH`, `_AVERAGE`, `_WARNING`, `_INFO` | Menção por severidade |
+| Tag `teams_mention` na trigger | Menção específica do alerta (maior prioridade) |
+| Tag `projeto` na trigger | Exibe o banner **Projeto: nome** |
+| Parâmetro `http_proxy` | Proxy de saída (vazio = sem proxy) |
+
+Formato das menções: `Ana Souza <ana@empresa.com>, carlos@empresa.com`. A prioridade é tag do evento → macro da severidade → macro global.
+
+### Contribua
+
+Encontrou um caso não coberto ou tem uma ideia de evolutiva? Abra uma *issue* ou um *pull request*. A v1 (script bash) continua documentada abaixo para quem já usa.
+
+> Também para Telegram: [zbx2telegram](https://github.com/tsleite/zbx2telegram), com a mesma lógica de severidade, menções e botões.
+
+---
+
 ## 📋 Índice
 
+- [🆕 v2 — Webhook nativo (sem script)](#-v2--webhook-nativo-do-zabbix-sem-script)
 - [Sobre o Projeto](#-sobre-o-projeto)
 - [Preview dos Cards](#-preview-dos-cards)
 - [Paleta de Cores](#-paleta-de-cores)
