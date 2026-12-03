@@ -2,7 +2,7 @@
 ################################################################################
 # Projeto......: zbx2teams
 # Autor........: Tiago Silva Leite
-# Contato......: tsl26@pm.me
+# Contato......: tsleite26@proton.me
 # GitHub.......: https://github.com/tsleite/zbx2teams
 # Data criação.: 2025-02-17
 # Versão.......: 7.0
