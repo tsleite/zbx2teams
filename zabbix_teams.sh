@@ -74,8 +74,10 @@ MENTION3_EMAIL=""
 # ==============================================================================
 # 4) TIPO DE EVENTO
 # ==============================================================================
-if   echo "$TITULO $MSG" | grep -qiE "RESOLVIDO|RESOLVED|RECOVERY"; then EVENT_TYPE="resolved"
-elif echo "$TITULO $MSG" | grep -qiE "Update|Atualizacao|Atualização";  then EVENT_TYPE="update"
+#    Decide pelo início do assunto ({ALERT.SUBJECT}), nunca pelo texto do alarme:
+#    um problema chamado "Windows Update" ou "DNS not resolved" continua PROBLEMA.
+if   printf '%s' "$TITULO" | grep -qiE '^[[:space:]]*(RESOLVIDO|RESOLVED|RECOVERY)'; then EVENT_TYPE="resolved"
+elif printf '%s' "$TITULO" | grep -qiE '^[[:space:]]*(ATUALIZA(CAO|ÇÃO|ção|DO)|UPDATE)'; then EVENT_TYPE="update"
 else EVENT_TYPE="problem"
 fi
 
@@ -89,20 +91,20 @@ case "$EVENT_TYPE" in
   update)
     BANNER_BG="#1F98FF"; BANNER_STYLE="accent";    ICON="🔄"; HEADER="ATUALIZACAO"  ;;
   problem)
-    SEV=$(echo "$SEVERITY" | tr '[:upper:]' '[:lower:]' \
-          | sed 'y/áàãâéêíóôõúüçñ/aaaaeeiooouucn/')
+    # Comparação sem depender do locale: o Zabbix costuma rodar alertscripts
+    # sem LANG/UTF-8, e "sed y" com acentos aborta o script nesse cenário.
+    SEV=$(printf '%s' "$SEVERITY" | tr '[:upper:]' '[:lower:]')
     case "$SEV" in
-      "not classified"|"nao classificado")
-                      BANNER_BG="#97AAB3"; BANNER_STYLE="emphasis";  ICON="⬜" ;;
-      "information"|"informacao")
+      *classif*)      BANNER_BG="#97AAB3"; BANNER_STYLE="emphasis";  ICON="⬜" ;;
+      information*|informa*)
                       BANNER_BG="#7499FF"; BANNER_STYLE="accent";    ICON="ℹ️"  ;;
-      "warning"|"aviso")
+      warning*|aviso*|aten*)
                       BANNER_BG="#E6A800"; BANNER_STYLE="warning";   ICON="⚠️"  ;;
-      "average"|"media")
+      average*|m*dia*)
                       BANNER_BG="#D45E00"; BANNER_STYLE="warning";   ICON="🟠" ;;
-      "high"|"alto")
+      high*|alt[ao]*)
                       BANNER_BG="#C0392B"; BANNER_STYLE="attention"; ICON="🔴" ;;
-      "disaster"|"desastre")
+      disaster*|desastre*)
                       BANNER_BG="#7B0C0C"; BANNER_STYLE="attention"; ICON="💥" ;;
       *)              BANNER_BG="#7B0C0C"; BANNER_STYLE="attention"; ICON="🚨" ;;
     esac
@@ -118,7 +120,8 @@ esac
 #      - "chave: valor"                   → FactSet item
 #      - linha sem ":"                    → item com título vazio
 # ==============================================================================
-_escape_json() { echo "$1" | sed 's/\\/\\\\/g;s/"/\\"/g'; }
+# Escapa barra, aspas e TAB; remove demais caracteres de controle (JSON inválido = HTTP 400)
+_escape_json() { printf '%s\n' "$1" | tr -d '\000-\010\013\014\015\016-\037' | sed 's/\\/\\\\/g;s/"/\\"/g;s/\t/\\t/g'; }
 
 FACTS_JSON=""
 while IFS= read -r line; do
